@@ -1,4 +1,4 @@
-"""Check published validation summaries and pooled analysis counts."""
+"""Check manuscript transcriptions, validation summaries and pooled counts."""
 import json
 from pathlib import Path
 from statistics import mean, stdev
@@ -10,7 +10,57 @@ def read(name):
     return json.loads((HERE / name).read_text(encoding='utf-8'))
 
 
+def verify_table_i():
+    import csv
+    import hashlib
+    import io
+    doc = read("reported_aggregates.json")
+    info = doc["provenance"]
+    data = (HERE / "primary_reported_metrics.csv").read_bytes()
+    assert hashlib.sha256(data).hexdigest() == info["primary_csv_sha256"]
+    old_file = HERE / info["legacy"]
+    old_hash = "f140fbee486fecb28cef0c62f457dd9ae2031587ba2113c503cfd42bf11e430d"
+    assert hashlib.sha256(old_file.read_bytes()).hexdigest() == info["legacy_sha256"] == old_hash
+    legacy = json.loads(old_file.read_text(encoding="utf-8"))
+    assert doc["component_controls"] == legacy["component_controls"]
+    previous = {(g["dataset"], g["method"]): g["mean"] for g in legacy["test_means"]}
+    groups = {(g["dataset"], g["method"]): g for g in doc["test_means"]}
+    exclusions = {(r["dataset"], r["method"]): r["status"] for r in doc["excluded_test_rows"]}
+    assert len(groups) == len(doc["test_means"])
+    assert len(exclusions) == len(doc["excluded_test_rows"])
+    assert set(groups).isdisjoint(exclusions) and (groups.keys() | exclusions.keys()) == previous.keys()
+    assert all(s == "withheld_checkpoint_provenance_conflict" for s in exclusions.values())
+    assert info["kind"] == "reported_summary"
+
+    records = list(csv.DictReader(io.StringIO(data.decode("utf-8-sig"))))
+    expected = {(pair, metric) for pair in groups for metric in previous[pair]}
+    keys = set()
+    for row in records:
+        pair = row["dataset"], row["method"]
+        mode = row["setting"]
+        metric = row["metric"].replace("-", "_")
+        if mode != "all":
+            assert mode in ("Has0", "Non0")
+            metric = mode + "_" + metric.replace("Acc", "acc")
+        key = pair, metric
+        assert key in expected and key not in keys, key
+        keys.add(key)
+        group = groups[pair]
+        assert group["mean"].keys() == group["sample_sd"].keys() == previous[pair].keys()
+        assert group["n_runs"] == int(row["n"]) == 3
+        for field in ("mean", "sample_sd"):
+            assert group[field][metric] == float(row[field]), (pair, metric, field)
+        assert group["mean"][metric] == previous[pair][metric], (pair, metric, "legacy mean")
+    assert keys == expected
+    print(f"Table I: {len(keys)} released means and sample SDs match the CSV.")
+    for pair, reason in exclusions.items():
+        print(*pair, reason)
+
+
 def main():
+    if not __debug__:
+        raise SystemExit("Use Python without -O so all checks run.")
+    verify_table_i()
     runs = read('validation_runs.json')['runs']
     metrics = ['Has0_acc_2', 'Non0_acc_2', 'Has0_F1', 'Non0_F1', 'Acc_7', 'MAE', 'Corr']
     expected = {
@@ -74,7 +124,7 @@ def main():
             assert round(mean(values), 2) == reference[summary]['mean']
             assert round(stdev(values), 2) == reference[summary]['sample_sd']
             assert sum(v > 0 for v in values) == reference[wins]
-    print('PASS: 18 component-control runs match Table 7 paired statistics.')
+    print('PASS: 18 component-control runs match Table S4 Has0 paired statistics.')
 
     protocol = read('training_protocol.json')
     for dataset, config in protocol['datasets'].items():

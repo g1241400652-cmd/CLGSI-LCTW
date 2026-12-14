@@ -1,4 +1,4 @@
-"""Low-confidence task-aligned output-gradient reweighting for CLGSI."""
+"""Localized Classification-oriented Training Weighting (LCTW) for CLGSI."""
 
 from __future__ import annotations
 

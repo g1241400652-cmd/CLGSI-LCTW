@@ -1,8 +1,14 @@
-# CLGSI with LCTW
+# When Does Near-Zero Weighting Help? Localized Gradient Reweighting for Multimodal Sentiment Analysis
 
-Source code for **Low-confidence task-aligned reweighting improves zero-boundary decisions in CLGSI-based multimodal sentiment analysis**.
+This repository provides the CLGSI implementation of **Localized Classification-oriented Training Weighting (LCTW)** and compact numerical summaries for multimodal sentiment analysis.
 
-LCTW adds a bounded, MAE-aligned gradient at the fused sentiment prediction near the zero boundary. It leaves the forward loss value and inference architecture unchanged. This repository contains the model, LCTW implementation, dataset loader, training and evaluation code, and compact numerical results. Datasets, pretrained models, experiment logs and manuscript files are not distributed here.
+LCTW assigns extra regression weight to predictions near the zero-polarity boundary. The weight tapers linearly with distance to zero and is held fixed during backpropagation. In this CLGSI implementation, a zero-forward surrogate adds the regression correction to the gradient. Inference uses the original CLGSI model.
+
+The implementation supports the primary CLGSI comparisons on CMU-MOSI and CMU-MOSEI. See [the numerical summaries](results/README.md) for the scope, units, and aggregation level of the included results. The remaining backbone comparisons and evaluation protocols are documented in the manuscript and supplementary material. Obtain the benchmark data and pretrained text encoder from their providers.
+
+## Scope and checks
+
+The training commands below run the primary CLGSI protocol and evaluate the selected checkpoint on the test split. For a read-only consistency check, run `python results/verify_results.py` instead. It uses existing summaries and requires no model files. The public results include three author-reported test groups from Table I. The current CMU-MOSI LCTW test row is withheld while a discrepancy between the author-checked summary and a checkpoint-linked historical evaluation is reviewed. [Result provenance](results/README.md) describes the scope and the preserved historical file.
 
 ## Environment
 
@@ -34,11 +40,11 @@ python train.py --dataset mosei --data datasets/mosei.pkl --bert checkpoints/ber
 python train.py --dataset mosei --data datasets/mosei.pkl --bert checkpoints/bert-base-uncased --method lctw
 ```
 
-The defaults use seeds `10111 10112 10113`, at most 40 epochs, and early stopping after eight epochs without improvement. Checkpoint selection minimizes validation MAE rounded to four decimal places and retains the earliest checkpoint on ties. Test metrics are evaluated after selection. The training batch sizes are 64 for MOSI and 128 for MOSEI. LCTW uses `tau=0.25` and `rho=0.10`; the contrastive-loss coefficients are 0.95 and 0.48 respectively. Other hyperparameters are in `config/config_regression.py`.
+The calculation in `metrics.py` retains full metric precision until aggregation. The historical utility `utils/metricsTop.py` rounds some values earlier and is not used by this entry point. The defaults use seeds `10111 10112 10113`, at most 40 epochs, and early stopping after eight epochs without improvement. Checkpoint selection minimizes validation MAE rounded to four decimal places and retains the earliest checkpoint on ties. Test metrics are evaluated after selection. The training batch sizes are 64 for MOSI and 128 for MOSEI. LCTW uses `tau=0.25` and `rho=0.10`; the contrastive-loss coefficients are 0.95 and 0.48 respectively. Other hyperparameters are in `config/config_regression.py`.
 
 On MOSI, the final four training samples are merged into the preceding batch: 1,284 samples form 19 batches of 64 and one batch of 68. Loss normalization uses the actual batch size. Both methods use the same seeded sample order and batch partition. The cosine schedule spans 40 nominal epochs: 800 updates with 80 warm-up updates on MOSI, and 5,120 updates with 512 warm-up updates on MOSEI. Early stopping can end training before the schedule is exhausted.
 
-Each run saves its configuration, selected checkpoint and validation/test metrics under `outputs/<dataset>/<method>/<seed>/`. A separate file reports the arithmetic mean of test metrics across the requested seeds. Existing run directories are not overwritten; use a new `--output` directory to repeat a run.
+Each run saves its configuration, local input paths, split sizes, selected checkpoint and validation/test metrics under `outputs/<dataset>/<method>/<seed>/`. A separate file reports the arithmetic mean and sample standard deviation across the requested seeds in native metric units. For one seed the sample standard deviation is undefined. Keep local output folders private. Existing run directories and batch summaries are preserved. Use a new `--output` directory to repeat a run.
 
 Acc-2, weighted F1 and Acc-7 are stored as fractions; multiply by 100 to express percentages. Has0 includes zero targets and uses `>= 0` for positive predictions and labels. Non0 excludes zero targets and uses `> 0`. MAE and correlation are reported without percentage scaling. Acc-7 clips predictions and targets to `[-3, 3]` and rounds them to integer classes.
 

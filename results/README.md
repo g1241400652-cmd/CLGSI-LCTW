@@ -1,22 +1,28 @@
-# Numerical results
+# Numerical summaries for the CLGSI experiments
 
-This directory contains compact numerical results for the manuscript. It does not redistribute CMU-MOSI/CMU-MOSEI recordings or features, model weights, or training logs.
+The table numbers below refer to **When Does Near-Zero Weighting Help? Localized Gradient Reweighting for Multimodal Sentiment Analysis**. The main training entry point covers the primary comparison on CMU-MOSI and CMU-MOSEI. The supplementary material describes other protocols.
 
-| File | Contents | Manuscript location |
-|---|---|---|
-| `validation_runs.json` | Seven validation metrics for each of 12 selected runs, recomputed from saved predictions | Table 3 |
-| `analysis_counts.json` | Per-run validation transitions, near-boundary counts, and training gate totals | Tables 4 and 8; boundary analysis |
-| `reported_aggregates.json` | Reported test means and component-control summaries | Tables 6 and 7 |
-| `component_validation_runs.json` | Seven metrics and paired differences for 18 validation control runs | Table 7 and continuation |
-| `training_protocol.json` | Seeds, batches, scheduler, selection rule and LCTW parameters | Section 4.2 |
+| File | Scope | Location |
+| --- | --- | --- |
+| [primary_reported_metrics.csv](primary_reported_metrics.csv) | Author-reported test means and sample standard deviations for three of the four primary test groups | Table I |
+| [reported_aggregates.json](reported_aggregates.json) | Machine-readable view of the released test summaries and Has0 validation controls | Table I and Table S4 |
+| [validation_runs.json](validation_runs.json) | Seven validation metrics for 12 selected runs | Table S3 |
+| [component_validation_runs.json](component_validation_runs.json) | 18 validation controls and within-seed differences | Table S4 and its continuation |
+| [analysis_counts.json](analysis_counts.json) | Validation totals, validation region margins and training gate counts | Tables S2 and S5 (validation only), Section S3.2 |
+| [training_protocol.json](training_protocol.json) | Primary batch schedules, seeds, checkpoint rule and loss settings | Section IV-B, Section S14.1 and Tables S17–S18 |
 
-Validation metrics are stored as fractions for classification scores. Table 3 multiplies those scores by 100 and reports the arithmetic mean and sample standard deviation (`ddof=1`) across runs. Test classification means in `reported_aggregates.json` are already percentages, matching Table 6. The files state these units explicitly.
+## Provenance and limits
 
-The component summaries are paired differences (control minus full LCTW), not differences between independently calculated standard deviations. Test means and component summaries are aggregate-level data; they should not be treated as individual runs or used to infer unreported per-run values.
+The primary CSV contains the three released groups from the reported Table I source summary. The JSON reproduces the same rows. The other four data files describe validation results or the training protocol.
 
-Has0 includes zero labels and uses `>= 0`; Non0 removes zero labels and uses `> 0`. Near-boundary analysis uses the CLGSI prediction with absolute value below 0.25. Validation counts pool run-sample observations. Training counts include repeated presentations across epochs, so they are not counts of unique samples.
+The current CMU-MOSI LCTW test row is withheld. The author-checked run summaries and a historical evaluation linked to the validation checkpoints give different results. The correspondence between them is unconfirmed. The validation entries refer to their own selected checkpoints.
 
-Run `python results/verify_results.py` from the repository root to check validation summaries, count consistency, and component-control statistics. This numerical check does not train a model or independently reproduce the reported test experiments.
+[The previous summary](history/de7c9d9_reported_aggregates.json) retains the original bytes and earlier table numbering for historical reference.
 
+## Reading the metrics
 
-`component_validation_runs.json` contains the 18 component-control validation runs and paired differences used in Table 7, including its continuation.
+Classification scores in run-level files are fractions. Table I, Table S3 and the primary test summary use percentages. MAE and correlation remain on their original scales. Sample standard deviations use the number of runs minus one. Component differences are control minus full LCTW, paired by seed. For classification they are reported in percentage points.
+
+Has0 treats zero as nonnegative. Non0 excludes zero labels and uses a strictly positive threshold. Near-zero counts use absolute unweighted CLGSI predictions below 0.25. Training counts include repeated presentations across epochs.
+
+Run `python results/verify_results.py` from the repository root. This checks the reported summary against the CSV, the preserved historical summary and the declared omission, validation summaries, component statistics, counts and schedules. It cannot establish the provenance of a historical run or regenerate its predictions. The training entry point does not export every historical diagnostic.

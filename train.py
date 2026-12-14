@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import random
 from types import SimpleNamespace
+from run_records import check_output, local_record, sample_sd
 
 
 def parse_args():
@@ -137,7 +138,7 @@ def run_seed(args, datasets, seed):
     best_mae, best_epoch = float('inf'), 0
     checkpoint = dest / 'best.pt'
     with (dest / 'config.json').open('w', encoding='utf-8') as handle:
-        json.dump(dict(config, seed=seed, method=args.method, max_epochs=40), handle,
+        json.dump(local_record(config, args, datasets, seed), handle,
                   indent=2, default=str)
     for epoch in range(1, 41):
         model.train()
@@ -172,6 +173,7 @@ def run_seed(args, datasets, seed):
 
 if __name__ == '__main__':
     args = parse_args()
+    summary_path = check_output(args)
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
     os.environ['CLGSI_BERT_BASE_UNCASED_SNAPSHOT'] = str(args.bert.resolve())
     import numpy as np
@@ -187,6 +189,7 @@ if __name__ == '__main__':
     datasets = load_splits(args.data)
     results = [run_seed(args, datasets, seed) for seed in args.seeds]
     means = {k: float(np.mean([r['test'][k] for r in results])) for k in results[0]['test']}
-    (args.output / args.dataset / args.method / 'mean_metrics.json').write_text(
-        json.dumps(dict(seeds=args.seeds, test_mean=means), indent=2), encoding='utf-8')
+    with summary_path.open('x', encoding='utf-8') as handle:
+        json.dump(dict(seeds=args.seeds, test_mean=means, test_sample_sd=sample_sd(results)),
+                  handle, indent=2)
     print(json.dumps(dict(test_mean=means), indent=2))
